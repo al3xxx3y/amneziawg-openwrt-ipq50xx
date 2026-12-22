@@ -155,9 +155,28 @@ jobs:
           kernel_apk=$(find "bin/targets/${TARGET}" -type f -name 'kernel-*.apk' -print -quit)
           [[ -n "$kernel_apk" ]] || { echo "::error::Kernel APK not found in target repository"; exit 1; }
 
-          kernel_ver=$(tar -xOf "$kernel_apk" .PKGINFO | sed -n 's/^pkgver = //p' | head -1)
-          kmod_dep=$(tar -xOf "$kmod" .PKGINFO | sed -n 's/^depend = kernel=//p' | head -1)
-          [[ -n "$kernel_ver" && -n "$kmod_dep" ]] || { echo "::error::Could not read kernel package metadata"; exit 1; }
+          apk_tool="staging_dir/host/bin/apk"
+          [[ -x "$apk_tool" ]] || { echo "::error::OpenWrt host apk tool not found"; exit 1; }
+
+          # OpenWrt's APK v3 packages are ADB containers, not tar archives.
+          kernel_meta=$("$apk_tool" adbdump "$kernel_apk")
+          kmod_meta=$("$apk_tool" adbdump "$kmod")
+          kernel_ver=$(jq -er '[.packages[]? | select(.name == "kernel")][0].version // empty' <<<"$kernel_meta")
+          kmod_dep=$(jq -er '
+            [.packages[]? | select(.name | startswith("kmod-amneziawg"))][0]
+            | (.depends // .depend // [])
+            | if type == "array" then .[] else . end
+            | select(startswith("kernel="))
+            | sub("^kernel="; "")
+          ' <<<"$kmod_meta")
+          [[ -n "$kernel_ver" && -n "$kmod_dep" ]] || {
+            echo "::error::Could not read kernel version/dependency from APK v3 metadata"
+            echo "Kernel metadata:"
+            jq . <<<"$kernel_meta"
+            echo "kmod metadata:"
+            jq . <<<"$kmod_meta"
+            exit 1
+          }
           echo "Built kernel package version: $kernel_ver"
           echo "kmod-amneziawg kernel dependency: $kmod_dep"
           [[ "$kmod_dep" = "$kernel_ver" ]] || { echo "::error::kmod ABI mismatch"; exit 1; }
