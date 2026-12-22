@@ -1,0 +1,51 @@
+name: Verify APK signing key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-key:
+    name: Verify private/public key pair
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install OpenSSL
+        run: |
+          openssl version
+
+      - name: Download published public key
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error \
+            "https://github.com/al3xxx3y/amneziawg-openwrt-ipq50xx/releases/download/v.1.1.0/public-key.pem" \
+            --output public-key.pem
+          echo "Public key SHA256:"
+          sha256sum public-key.pem
+          echo "635764bf2ae5d25adbcffced2ed0ff274b61a3abcdee335dfed0cd5c2e4eed3b  public-key.pem" | sha256sum --check -
+
+      - name: Verify private key matches public key
+        env:
+          APK_SIGNING_PRIVATE_KEY: ${{ secrets.APK_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APK_SIGNING_PRIVATE_KEY}" ]; then
+            echo "::error::GitHub Actions secret APK_SIGNING_PRIVATE_KEY is missing."
+            exit 1
+          fi
+
+          umask 077
+          printf '%s\n' "${APK_SIGNING_PRIVATE_KEY}" > private-key.pem
+          trap 'rm -f private-key.pem derived-public.der expected-public.der' EXIT
+
+          openssl pkey -in private-key.pem -check -noout
+          openssl pkey -in private-key.pem -pubout -outform DER -out derived-public.der
+          openssl pkey -pubin -in public-key.pem -pubout -outform DER -out expected-public.der
+
+          if ! cmp -s derived-public.der expected-public.der; then
+            echo "::error::Private key does not match the published public key. Signing/build must stop."
+            exit 1
+          fi
+
+          echo "SUCCESS: private key matches the published public key."
