@@ -86,6 +86,24 @@ jobs:
           set -euo pipefail
           make download -j"$(nproc)"
 
+      - name: Prepare and verify host m4 and flex
+        working-directory: openwrt
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          # Build OpenWrt's pinned host tools explicitly before Kconfig invokes flex.
+          make tools/m4/compile V=s
+          test -x staging_dir/host/bin/m4
+          file staging_dir/host/bin/m4
+          ldd staging_dir/host/bin/m4 || true
+          staging_dir/host/bin/m4 --version
+
+          make tools/flex/compile V=s
+          test -x staging_dir/host/bin/flex
+          file staging_dir/host/bin/flex
+          ldd staging_dir/host/bin/flex || true
+          staging_dir/host/bin/flex --version
+
       - name: Build exact kuncy7 kernel
         working-directory: openwrt
         timeout-minutes: 240
