@@ -92,6 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           make -j"$(nproc)" target/linux/compile V=s
+          make package/kernel/linux/compile -j"$(nproc)" V=s
 
       - name: Build AmneziaWG packages
         working-directory: openwrt
