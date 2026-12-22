@@ -104,6 +104,12 @@ jobs:
           ldd staging_dir/host/bin/flex || true
           staging_dir/host/bin/flex --version
 
+          # Kbuild's parser uses the m4 macro files shipped with OpenWrt's host bison.
+          make tools/bison/compile V=s
+          test -s staging_dir/host/share/bison/m4sugar/m4sugar.m4
+          test -x staging_dir/host/bin/bison
+          staging_dir/host/bin/bison --version
+
       - name: Build exact kuncy7 kernel
         working-directory: openwrt
         timeout-minutes: 240
