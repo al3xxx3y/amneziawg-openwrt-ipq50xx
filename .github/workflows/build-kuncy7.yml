@@ -86,9 +86,9 @@ jobs:
           set -euo pipefail
           make download -j"$(nproc)"
 
-      - name: Prepare and verify host m4 and flex
+      - name: Prepare and verify host m4, flex and bison
         working-directory: openwrt
-        timeout-minutes: 30
+        timeout-minutes: 90
         run: |
           set -euo pipefail
           # Build OpenWrt's pinned host tools explicitly before Kconfig invokes flex.
@@ -105,7 +105,7 @@ jobs:
           staging_dir/host/bin/flex --version
 
           # Kbuild's parser uses the m4 macro files shipped with OpenWrt's host bison.
-          make tools/bison/compile V=s
+          make tools/bison/compile -j"$(nproc)" V=s
           test -s staging_dir/host/share/bison/m4sugar/m4sugar.m4
           test -x staging_dir/host/bin/bison
           staging_dir/host/bin/bison --version
