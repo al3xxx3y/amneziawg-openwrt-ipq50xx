@@ -110,6 +110,18 @@ jobs:
           test -x staging_dir/host/bin/bison
           staging_dir/host/bin/bison --version
 
+      - name: Build and verify target cross-toolchain
+        working-directory: openwrt
+        timeout-minutes: 180
+        run: |
+          set -euo pipefail
+          make toolchain/install -j"$(nproc)" V=s
+          toolchain_bin="staging_dir/toolchain-aarch64_cortex-a53_gcc-15.3.0_musl/bin"
+          test -x "$toolchain_bin/aarch64-openwrt-linux-musl-gcc"
+          test -x "$toolchain_bin/aarch64-openwrt-linux-musl-ld"
+          "$toolchain_bin/aarch64-openwrt-linux-musl-gcc" --version
+          "$toolchain_bin/aarch64-openwrt-linux-musl-ld" --version
+
       - name: Build exact kuncy7 kernel
         working-directory: openwrt
         timeout-minutes: 240
