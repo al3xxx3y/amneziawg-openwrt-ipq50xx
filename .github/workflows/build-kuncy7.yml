@@ -275,7 +275,7 @@ jobs:
             --notes-file amneziawg-output/RELEASE-NOTES.md
 
       - name: Upload build artifacts for inspection
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: amneziawg-kuncy7-ipq50xx-std
           path: amneziawg-output/
