@@ -278,23 +278,23 @@ jobs:
           cat > "$output_dir/RELEASE-NOTES.md" <<EOF
           ## AmneziaWG для Xiaomi AX6000 (OpenWrt kuncy7)
 
-          Пакеты собраны для `$TARGET`, профиль `$GROUP`.
+          Пакеты собраны для \`$TARGET\`, профиль \`$GROUP\`.
 
           ### Установка через SSH
 
-          Подключитесь к роутеру от имени `root` и выполните:
+          Подключитесь к роутеру от имени \`root\` и выполните:
 
-          ```sh
+          \`\`\`sh
           wget -O /tmp/install-amneziawg.sh https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/install.sh && sh /tmp/install-amneziawg.sh
-          ```
+          \`\`\`
 
           ### Совместимость
 
-          - Прошивка: kuncy7 OpenWrt `$KUNCY7_RELEASE`
-          - Ядро: `$expected_kernel`
-          - Kernel ABI: `$kernel_package`
-          - Target: `$TARGET`
-          - Архитектура APK: `aarch64`
+          - Прошивка: kuncy7 OpenWrt \`$KUNCY7_RELEASE\`
+          - Ядро: \`$expected_kernel\`
+          - Kernel ABI: \`$kernel_package\`
+          - Target: \`$TARGET\`
+          - Архитектура APK: \`aarch64\`
 
           Установщик проверяет устройство, версию ядра, Kernel ABI, контрольные суммы и цифровые подписи пакетов. Перед установкой запрашивает подтверждение.
 
