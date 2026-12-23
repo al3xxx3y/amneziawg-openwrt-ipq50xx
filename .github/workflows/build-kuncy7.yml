@@ -159,14 +159,17 @@ jobs:
           [[ -x "$apk_tool" ]] || { echo "::error::OpenWrt host apk tool not found"; exit 1; }
 
           # OpenWrt's APK v3 packages are ADB containers, not tar archives.
-          kernel_meta=$("$apk_tool" adbdump "$kernel_apk")
-          kmod_meta=$("$apk_tool" adbdump "$kmod")
-          kernel_ver=$(jq -er '[.packages[]? | select(.name == "kernel")][0].version // empty' <<<"$kernel_meta")
+          # Request JSON explicitly; adbdump defaults to YAML.
+          kernel_meta=$("$apk_tool" adbdump --format json "$kernel_apk")
+          kmod_meta=$("$apk_tool" adbdump --format json "$kmod")
+          # ADB dumps may be a package array or an object containing packages.
+          # Search recursively so this also tolerates a single-package wrapper.
+          kernel_ver=$(jq -er '[.. | objects | select(.name? == "kernel")][0].version // empty' <<<"$kernel_meta")
           kmod_dep=$(jq -er '
-            [.packages[]? | select(.name | startswith("kmod-amneziawg"))][0]
+            [.. | objects | select((.name? // "") | startswith("kmod-amneziawg"))][0]
             | (.depends // .depend // [])
             | if type == "array" then .[] else . end
-            | select(startswith("kernel="))
+            | select(type == "string" and startswith("kernel="))
             | sub("^kernel="; "")
           ' <<<"$kmod_meta")
           [[ -n "$kernel_ver" && -n "$kmod_dep" ]] || {
