@@ -86,21 +86,18 @@ echo "Kernel package: $KERNEL_PACKAGE"
 echo "APK architecture: $APK_ARCH"
 
 echo
-echo "=== Проверка и установка публичного ключа ==="
+echo "=== Проверка публичного ключа ==="
 ACTUAL_KEY_SHA="$(sha256sum "$TMP_DIR/public-key.pem" | awk '{print $1}')"
 [ "$ACTUAL_KEY_SHA" = "$EXPECTED_KEY_SHA256" ] || fail "SHA256 публичного ключа не совпадает."
-mkdir -p /etc/apk/keys
-if [ -f "$KEY_PATH" ]; then
-    INSTALLED_KEY_SHA="$(sha256sum "$KEY_PATH" | awk '{print $1}')"
-    [ "$INSTALLED_KEY_SHA" = "$EXPECTED_KEY_SHA256" ] || fail "В $KEY_PATH уже находится другой ключ. Автоматическая замена запрещена."
-else
-    cp "$TMP_DIR/public-key.pem" "$KEY_PATH"
-    chmod 0644 "$KEY_PATH"
-fi
+
+# Verify signatures with a temporary key directory. Do not modify the router yet.
+VERIFY_KEY_DIR="$TMP_DIR/apk-keys"
+mkdir -p "$VERIFY_KEY_DIR"
+cp "$TMP_DIR/public-key.pem" "$VERIFY_KEY_DIR/public-key.pem"
 
 echo "Проверка криптографических подписей APK..."
 for package in "$TOOLS_FILE" "$KMOD_FILE" "$LUCI_FILE"; do
-    apk --keys-dir /etc/apk/keys verify -v "$TMP_DIR/$package" || fail "Подпись $package не прошла проверку."
+    apk --keys-dir "$VERIFY_KEY_DIR" verify -v "$TMP_DIR/$package" || fail "Подпись $package не прошла проверку."
 done
 
 echo
@@ -113,6 +110,17 @@ echo "Скрипт не меняет настройки интерфейсов �
 printf "Продолжить установку? Введите YES: "
 read answer
 [ "$answer" = "YES" ] || fail "Отменено пользователем."
+
+echo
+echo "=== Добавление публичного ключа в систему ==="
+mkdir -p /etc/apk/keys
+if [ -f "$KEY_PATH" ]; then
+    INSTALLED_KEY_SHA="$(sha256sum "$KEY_PATH" | awk '{print $1}')"
+    [ "$INSTALLED_KEY_SHA" = "$EXPECTED_KEY_SHA256" ] || fail "В $KEY_PATH уже находится другой ключ. Автоматическая замена запрещена."
+else
+    cp "$TMP_DIR/public-key.pem" "$KEY_PATH"
+    chmod 0644 "$KEY_PATH"
+fi
 
 echo
 echo "=== Установка пакетов ==="
