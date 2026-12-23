@@ -270,6 +270,7 @@ jobs:
             amneziawg-output/public-key.pem \
             amneziawg-output/SHA256SUMS \
             amneziawg-output/build-info.txt \
+            --repo "$GITHUB_REPOSITORY" \
             --title "$RELEASE_TAG" \
             --notes-file amneziawg-output/RELEASE-NOTES.md
 
