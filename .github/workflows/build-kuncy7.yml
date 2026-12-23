@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-amneziawg-kuncy7-ipq50xx
@@ -17,6 +17,7 @@ env:
   AWG_REF: v25.12.7
   TARGET: qualcommax/ipq50xx
   GROUP: std
+  KUNCY7_RELEASE: ipq50xx-2026.12.21
 
 jobs:
   build:
@@ -45,6 +46,7 @@ jobs:
           git checkout --detach "${KUNCY7_REF}"
           test "$(git rev-parse HEAD)" = "${KUNCY7_REF}"
           echo "KUNCY7_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=AWG_${AWG_REF#v}_for_${KUNCY7_RELEASE}" >> "$GITHUB_ENV"
 
       - name: Fetch pinned AmneziaWG package definitions
         run: |
@@ -186,8 +188,90 @@ jobs:
 
           mkdir -p ../amneziawg-output
           cp "$kmod" "$tools" "$luci" ../amneziawg-output/
-          printf 'kuncy7_commit=%s\nawg_commit=%s\nkernel_package=%s\nkmod_kernel_dependency=%s\n' "$KUNCY7_COMMIT" "$AWG_COMMIT" "$kernel_ver" "$kmod_dep" > ../amneziawg-output/build-info.txt
-          sha256sum ../amneziawg-output/*.apk > ../amneziawg-output/SHA256SUMS
+          printf 'release_tag=%s\nkuncy7_release=%s\nkuncy7_commit=%s\nawg_source_tag=%s\nawg_commit=%s\ntarget=%s\ngroup=%s\nkernel_package=%s\nkmod_kernel_dependency=%s\n' "$RELEASE_TAG" "$KUNCY7_RELEASE" "$KUNCY7_COMMIT" "$AWG_REF" "$AWG_COMMIT" "$TARGET" "$GROUP" "$kernel_ver" "$kmod_dep" > ../amneziawg-output/build-info.txt
+
+      - name: Sign and verify APK packages
+        working-directory: openwrt
+        env:
+          APK_SIGNING_PRIVATE_KEY: ${{ secrets.APK_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          output_dir="../amneziawg-output"
+          apk_tool="staging_dir/host/bin/apk"
+          key_dir="$RUNNER_TEMP/apk-keys"
+          private_key="$RUNNER_TEMP/apk-signing-private.pem"
+          mkdir -p "$key_dir"
+          chmod 700 "$key_dir"
+          umask 077
+
+          if [[ -z "${APK_SIGNING_PRIVATE_KEY:-}" ]]; then
+            echo "::error::GitHub Actions secret APK_SIGNING_PRIVATE_KEY is missing."
+            exit 1
+          fi
+
+          printf '%s\n' "$APK_SIGNING_PRIVATE_KEY" > "$private_key"
+          unset APK_SIGNING_PRIVATE_KEY
+          trap 'rm -f "$private_key"' EXIT
+
+          # Keep the existing public key trusted by routers; never publish a new key silently.
+          curl --fail --location --silent --show-error \
+            "https://github.com/al3xxx3y/amneziawg-openwrt-ipq50xx/releases/download/v.1.1.0/public-key.pem" \
+            --output "$key_dir/public-key.pem"
+          echo "635764bf2ae5d25adbcffced2ed0ff274b61a3abcdee335dfed0cd5c2e4eed3b  $key_dir/public-key.pem" | sha256sum --check -
+
+          openssl pkey -in "$private_key" -check -noout
+          openssl pkey -in "$private_key" -pubout -outform DER -out "$RUNNER_TEMP/derived-public.der"
+          openssl pkey -pubin -in "$key_dir/public-key.pem" -pubout -outform DER -out "$RUNNER_TEMP/expected-public.der"
+          cmp -s "$RUNNER_TEMP/derived-public.der" "$RUNNER_TEMP/expected-public.der" || {
+            echo "::error::APK signing private key does not match the published router trust key."
+            exit 1
+          }
+
+          for package in "$output_dir"/*.apk; do
+            echo "Signing $(basename "$package")"
+            "$apk_tool" --allow-untrusted adbsign --sign-key "$private_key" --reset-signatures "$package"
+            echo "Verifying $(basename "$package")"
+            "$apk_tool" --keys-dir "$key_dir" verify -v "$package"
+          done
+
+          cp "$key_dir/public-key.pem" "$output_dir/public-key.pem"
+          (
+            cd "$output_dir"
+            sha256sum ./*.apk > SHA256SUMS
+          )
+          rm -f "$RUNNER_TEMP/derived-public.der" "$RUNNER_TEMP/expected-public.der"
+          echo "All APK packages are signed and verified with the published public key."
+
+      - name: Prepare release notes
+        run: |
+          set -euo pipefail
+          cat > amneziawg-output/RELEASE-NOTES.md <<EOF
+          ## AmneziaWG packages for kuncy7
+
+          - Release: `$RELEASE_TAG`
+          - 2Grey source: `$AWG_REF` (`$AWG_COMMIT`)
+          - kuncy7 build: `$KUNCY7_RELEASE` (`$KUNCY7_COMMIT`)
+          - Target: `$TARGET`
+          - Profile: `$GROUP`
+          - Kernel ABI: `6.18.68~d4999ed997a991625a7ccdb9041b4bf0-r1`
+
+          All three APK files are signed with the existing AmneziaWG package key.
+          The public key is attached as `public-key.pem`.
+          SHA256 checksums are provided in `SHA256SUMS`.
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" \
+            amneziawg-output/*.apk \
+            amneziawg-output/public-key.pem \
+            amneziawg-output/SHA256SUMS \
+            amneziawg-output/build-info.txt \
+            --title "$RELEASE_TAG" \
+            --notes-file amneziawg-output/RELEASE-NOTES.md
 
       - name: Upload build artifacts for inspection
         uses: actions/upload-artifact@v4
