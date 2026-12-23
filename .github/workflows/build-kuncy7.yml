@@ -248,16 +248,16 @@ jobs:
           cat > amneziawg-output/RELEASE-NOTES.md <<EOF
           ## AmneziaWG packages for kuncy7
 
-          - Release: `$RELEASE_TAG`
-          - 2Grey source: `$AWG_REF` (`$AWG_COMMIT`)
-          - kuncy7 build: `$KUNCY7_RELEASE` (`$KUNCY7_COMMIT`)
-          - Target: `$TARGET`
-          - Profile: `$GROUP`
-          - Kernel ABI: `6.18.68~d4999ed997a991625a7ccdb9041b4bf0-r1`
+          - Release: $RELEASE_TAG
+          - 2Grey source: $AWG_REF ($AWG_COMMIT)
+          - kuncy7 build: $KUNCY7_RELEASE ($KUNCY7_COMMIT)
+          - Target: $TARGET
+          - Profile: $GROUP
+          - Kernel ABI: 6.18.68~d4999ed997a991625a7ccdb9041b4bf0-r1
 
           All three APK files are signed with the existing AmneziaWG package key.
-          The public key is attached as `public-key.pem`.
-          SHA256 checksums are provided in `SHA256SUMS`.
+          The public key is attached as public-key.pem.
+          SHA256 checksums are provided in SHA256SUMS.
           EOF
 
       - name: Publish GitHub Release
