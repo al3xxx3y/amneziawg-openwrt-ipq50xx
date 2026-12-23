@@ -25,6 +25,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
+      - name: Checkout installer source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: installer-source
+
       - name: Free disk space
         run: |
           set -euo pipefail
@@ -242,22 +248,57 @@ jobs:
           rm -f "$RUNNER_TEMP/derived-public.der" "$RUNNER_TEMP/expected-public.der"
           echo "All APK packages are signed and verified with the published public key."
 
-      - name: Prepare release notes
+      - name: Generate release installer and notes
         run: |
           set -euo pipefail
-          cat > amneziawg-output/RELEASE-NOTES.md <<EOF
-          ## AmneziaWG packages for kuncy7
 
-          - Release: $RELEASE_TAG
-          - 2Grey source: $AWG_REF ($AWG_COMMIT)
-          - kuncy7 build: $KUNCY7_RELEASE ($KUNCY7_COMMIT)
-          - Target: $TARGET
-          - Profile: $GROUP
-          - Kernel ABI: 6.18.68~d4999ed997a991625a7ccdb9041b4bf0-r1
+          output_dir="amneziawg-output"
+          tools_file=$(basename "$(find "$output_dir" -maxdepth 1 -type f -name 'amneziawg-tools-*.apk' -print -quit)")
+          kmod_file=$(basename "$(find "$output_dir" -maxdepth 1 -type f -name 'kmod-amneziawg-*.apk' -print -quit)")
+          luci_file=$(basename "$(find "$output_dir" -maxdepth 1 -type f -name 'luci-proto-amneziawg-*.apk' -print -quit)")
+          [[ -n "$tools_file" && -n "$kmod_file" && -n "$luci_file" ]]
 
-          All three APK files are signed with the existing AmneziaWG package key.
-          The public key is attached as public-key.pem.
-          SHA256 checksums are provided in SHA256SUMS.
+          kernel_package=$(sed -n 's/^kernel_package=//p' "$output_dir/build-info.txt" | head -n 1)
+          [[ -n "$kernel_package" ]]
+          expected_kernel="${kernel_package%%~*}"
+          key_sha256=$(sha256sum "$output_dir/public-key.pem" | awk '{print $1}')
+
+          cp installer-source/install.sh "$output_dir/install.sh"
+          sed -i \
+            -e "s|^RELEASE_TAG=.*|RELEASE_TAG=\"$RELEASE_TAG\"|" \
+            -e "s|^EXPECTED_KERNEL=.*|EXPECTED_KERNEL=\"$expected_kernel\"|" \
+            -e "s|^EXPECTED_KEY_SHA256=.*|EXPECTED_KEY_SHA256=\"$key_sha256\"|" \
+            -e "s|^TOOLS_FILE=.*|TOOLS_FILE=\"$tools_file\"|" \
+            -e "s|^KMOD_FILE=.*|KMOD_FILE=\"$kmod_file\"|" \
+            -e "s|^LUCI_FILE=.*|LUCI_FILE=\"$luci_file\"|" \
+            "$output_dir/install.sh"
+          chmod 0755 "$output_dir/install.sh"
+          sh -n "$output_dir/install.sh"
+
+          cat > "$output_dir/RELEASE-NOTES.md" <<EOF
+          ## AmneziaWG для Xiaomi AX6000 (OpenWrt kuncy7)
+
+          Пакеты собраны для `$TARGET`, профиль `$GROUP`.
+
+          ### Установка через SSH
+
+          Подключитесь к роутеру от имени `root` и выполните:
+
+          ```sh
+          wget -O /tmp/install-amneziawg.sh https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/install.sh && sh /tmp/install-amneziawg.sh
+          ```
+
+          ### Совместимость
+
+          - Прошивка: kuncy7 OpenWrt `$KUNCY7_RELEASE`
+          - Ядро: `$expected_kernel`
+          - Kernel ABI: `$kernel_package`
+          - Target: `$TARGET`
+          - Архитектура APK: `aarch64`
+
+          Установщик проверяет устройство, версию ядра, Kernel ABI, контрольные суммы и цифровые подписи пакетов. Перед установкой запрашивает подтверждение.
+
+          **Важно:** пакеты предназначены только для указанной сборки и соответствующего ABI ядра. После первой установки модуля рекомендуется перезагрузить роутер.
           EOF
 
       - name: Publish GitHub Release
@@ -267,6 +308,7 @@ jobs:
           set -euo pipefail
           gh release create "$RELEASE_TAG" \
             amneziawg-output/*.apk \
+            amneziawg-output/install.sh \
             amneziawg-output/public-key.pem \
             amneziawg-output/SHA256SUMS \
             amneziawg-output/build-info.txt \
