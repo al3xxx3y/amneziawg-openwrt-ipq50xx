@@ -301,20 +301,38 @@ jobs:
           **Важно:** пакеты предназначены только для указанной сборки и соответствующего ABI ядра. После первой установки модуля рекомендуется перезагрузить роутер.
           EOF
 
-      - name: Publish GitHub Release
+      - name: Publish or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "$RELEASE_TAG" \
-            amneziawg-output/*.apk \
-            amneziawg-output/install.sh \
-            amneziawg-output/public-key.pem \
-            amneziawg-output/SHA256SUMS \
-            amneziawg-output/build-info.txt \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "$RELEASE_TAG" \
-            --notes-file amneziawg-output/RELEASE-NOTES.md
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; updating its notes and assets."
+            gh release edit "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_TAG" \
+              --notes-file amneziawg-output/RELEASE-NOTES.md
+            gh release upload "$RELEASE_TAG" \
+              amneziawg-output/*.apk \
+              amneziawg-output/install.sh \
+              amneziawg-output/public-key.pem \
+              amneziawg-output/SHA256SUMS \
+              amneziawg-output/build-info.txt \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            echo "Creating new release $RELEASE_TAG."
+            gh release create "$RELEASE_TAG" \
+              amneziawg-output/*.apk \
+              amneziawg-output/install.sh \
+              amneziawg-output/public-key.pem \
+              amneziawg-output/SHA256SUMS \
+              amneziawg-output/build-info.txt \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_TAG" \
+              --notes-file amneziawg-output/RELEASE-NOTES.md
+          fi
 
       - name: Upload build artifacts for inspection
         uses: actions/upload-artifact@v6
