@@ -21,8 +21,10 @@
 
 ## Установка
 
+Команда всегда скачивает установщик из последнего опубликованного GitHub Release:
+
 ```sh
-wget -O /tmp/install-amneziawg.sh https://raw.githubusercontent.com/al3xxx3y/amneziawg-openwrt-ipq50xx/main/install.sh && sh /tmp/install-amneziawg.sh
+wget -O /tmp/install-amneziawg.sh https://github.com/al3xxx3y/amneziawg-openwrt-ipq50xx/releases/latest/download/install.sh && sh /tmp/install-amneziawg.sh
 ```
 
 ## Назначение
